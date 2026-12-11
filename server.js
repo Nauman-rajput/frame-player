@@ -149,6 +149,9 @@ function createPlayer(input, options = {}) {
   }
 
   const defaultRoot = resolveVideoFolder(config.videoFolder, baseDirectory);
+  const thumbnailRoot = options.thumbnailDirectory
+    ? path.resolve(options.thumbnailDirectory)
+    : path.resolve(baseDirectory, config.thumbnailFolder || 'thumbnails');
   let root = defaultRoot;
   let folderBusy = false;
   const publicRoot = path.join(baseDirectory, 'public');
@@ -276,8 +279,45 @@ function createPlayer(input, options = {}) {
       const started = now();
       const list = [];
       const next = new Map();
-      const thumbsByStem = new Map();
+      const thumbsByRelStem = new Map();
+      const thumbsByName = new Map();
+      const sidecarThumbsByStem = new Map();
       log('SCAN', 'Scanning ' + root);
+      function relativeStemKey(baseRoot, fullPath) {
+        const rel = path.relative(baseRoot, fullPath);
+        const parsed = path.parse(rel);
+        return path.join(parsed.dir, parsed.name).split(path.sep).join('/').toLowerCase();
+      }
+      async function walkThumbnails(directory) {
+        let entries;
+        try { entries = await fsp.readdir(directory, { withFileTypes: true }); }
+        catch { return; }
+        for (const entry of entries) {
+          if (entry.isSymbolicLink()) continue;
+          const full = path.join(directory, entry.name);
+          if (entry.isDirectory()) {
+            await walkThumbnails(full);
+            continue;
+          }
+          if (!entry.isFile()) continue;
+          const ext = path.extname(entry.name).toLowerCase();
+          const thumbRank = THUMB_EXTS.indexOf(ext);
+          if (thumbRank === -1) continue;
+          try {
+            const stat = await fsp.stat(full);
+            const relStem = relativeStemKey(thumbnailRoot, full);
+            const prevRel = thumbsByRelStem.get(relStem);
+            if (!prevRel || thumbRank < prevRel.rank) {
+              thumbsByRelStem.set(relStem, { rank: thumbRank, version: `${stat.mtimeMs}-${stat.size}` });
+            }
+            const nameStem = path.parse(entry.name).name.toLowerCase();
+            const prevName = thumbsByName.get(nameStem);
+            if (!prevName || thumbRank < prevName.rank) {
+              thumbsByName.set(nameStem, { rank: thumbRank, version: `${stat.mtimeMs}-${stat.size}` });
+            }
+          } catch {}
+        }
+      }
       async function walk(directory, top = false) {
         let entries;
         try { entries = await fsp.readdir(directory, { withFileTypes: true }); }
@@ -297,9 +337,9 @@ function createPlayer(input, options = {}) {
             try {
               const stat = await fsp.stat(full);
               const stemKey = path.join(directory, path.parse(entry.name).name).toLowerCase();
-              const prev = thumbsByStem.get(stemKey);
+              const prev = sidecarThumbsByStem.get(stemKey);
               if (!prev || thumbRank < prev.rank) {
-                thumbsByStem.set(stemKey, { rank: thumbRank, version: `${stat.mtimeMs}-${stat.size}` });
+                sidecarThumbsByStem.set(stemKey, { rank: thumbRank, version: `${stat.mtimeMs}-${stat.size}` });
               }
             } catch {}
             continue;
@@ -315,14 +355,18 @@ function createPlayer(input, options = {}) {
             list.push({ id, name: entry.name, title: path.parse(entry.name).name,
               folder: path.dirname(relative) === '.' ? '' : path.dirname(relative),
               extension: ext.slice(1).toUpperCase(), size: stat.size, modified: stat.mtimeMs,
-              _stemKey: path.join(directory, path.parse(entry.name).name).toLowerCase() });
+              _relStem: relativeStemKey(root, full),
+              _stemKey: path.join(directory, path.parse(entry.name).name).toLowerCase(),
+              _nameLower: path.parse(entry.name).name.toLowerCase() });
           } catch { /* The downloader may still be moving a file. Retry on the next scan. */ }
         }
       }
       try {
-        await walk(root, true);
-        const videos = list.map(({ _stemKey, ...item }) => {
-          const thumb = thumbsByStem.get(_stemKey);
+        await Promise.all([walkThumbnails(thumbnailRoot), walk(root, true)]);
+        const videos = list.map(({ _relStem, _stemKey, _nameLower, ...item }) => {
+          const thumb = thumbsByRelStem.get(_relStem)
+            || sidecarThumbsByStem.get(_stemKey)
+            || thumbsByName.get(_nameLower);
           return thumb ? { ...item, thumbVersion: `sidecar-${thumb.version}` } : item;
         });
         files = next;
@@ -454,9 +498,7 @@ function createPlayer(input, options = {}) {
     return result;
   }
 
-  async function findSidecarThumbnail(videoFile) {
-    const dir = path.dirname(videoFile);
-    const stemLower = path.parse(videoFile).name.toLowerCase();
+  async function findBestThumbInDir(dir, allowedRoot, stemLower) {
     let entries;
     try { entries = await fsp.readdir(dir, { withFileTypes: true }); }
     catch { return null; }
@@ -475,11 +517,26 @@ function createPlayer(input, options = {}) {
     try {
       const stat = await fsp.lstat(best.filePath);
       if (!stat.isFile() || stat.isSymbolicLink()) return null;
-      const [realRoot, realThumb] = await Promise.all([fsp.realpath(root), fsp.realpath(best.filePath)]);
-      const relative = path.relative(realRoot, realThumb);
+      const [realAllowed, realThumb] = await Promise.all([fsp.realpath(allowedRoot), fsp.realpath(best.filePath)]);
+      const relative = path.relative(realAllowed, realThumb);
       if (relative.startsWith('..' + path.sep) || relative === '..' || path.isAbsolute(relative)) return null;
       return { filePath: best.filePath, mime: best.mime };
     } catch { return null; }
+  }
+
+  async function findSidecarThumbnail(videoFile) {
+    const stemLower = path.parse(videoFile).name.toLowerCase();
+    const rel = path.relative(root, videoFile);
+    const relDir = path.dirname(rel) === '.' ? '' : path.dirname(rel);
+    if (!rel.startsWith('..') && !path.isAbsolute(rel)) {
+      const inThumbRel = await findBestThumbInDir(path.join(thumbnailRoot, relDir), thumbnailRoot, stemLower);
+      if (inThumbRel) return inThumbRel;
+      if (relDir) {
+        const inThumbRoot = await findBestThumbInDir(thumbnailRoot, thumbnailRoot, stemLower);
+        if (inThumbRoot) return inThumbRoot;
+      }
+    }
+    return await findBestThumbInDir(path.dirname(videoFile), root, stemLower);
   }
 
   function extractEmbeddedCover(file) {

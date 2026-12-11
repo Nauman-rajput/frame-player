@@ -1,5 +1,6 @@
 {
   "videoFolder": "./videos",
+  "thumbnailFolder": "./thumbnails",
   "toolsFolder": "./ffmpeg",
   "includeSubfolders": true,
   "port": 8000,

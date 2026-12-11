@@ -394,3 +394,27 @@ test('embedded cover art is extracted when no sidecar thumbnail exists', async t
   assert.equal(res.body[0], 255);
   assert.equal(res.body[1], 216);
 });
+
+test('thumbnails stored in player thumbnailFolder are matched and served without polluting videoFolder', async () => {
+  const vidDir = path.join(directory, 'clean-videos');
+  const playerThumbDir = path.join(directory, 'player-thumbnails');
+  await fsp.mkdir(path.join(vidDir, 'sub'), { recursive: true });
+  await fsp.mkdir(path.join(playerThumbDir, 'sub'), { recursive: true });
+  await fsp.writeFile(path.join(vidDir, 'sub', 'lecture [xyz789].mkv'), 'not-a-real-mkv');
+  const fakeJpg = Buffer.from([255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0, 2]);
+  await fsp.writeFile(path.join(playerThumbDir, 'sub', 'lecture [xyz789].jpg'), fakeJpg);
+
+  const player = app({ videoFolder: vidDir }, {
+    cacheDirectory: path.join(directory, 'player-thumb-cache'),
+    thumbnailDirectory: playerThumbDir,
+  });
+  const lib = (await request(player, '/api/library?refresh=1')).json();
+  assert.equal(lib.videos.length, 1);
+  const item = lib.videos[0];
+  assert.match(item.thumbVersion, /^sidecar-/);
+
+  const res = await request(player, '/api/thumbnail/' + item.id);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers['content-type'], 'image/jpeg');
+  assert.deepEqual(res.body, fakeJpg);
+});
