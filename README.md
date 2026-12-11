@@ -22,6 +22,12 @@
 
 FRAME is a local cinema video player with two ways to run: directly in your browser with zero installation via **Browser Local Mode**, or as a lightweight, zero-dependency **Node.js 22+ + FFmpeg** server on your computer for automatic library scanning, cached thumbnails, live transcoding, and PIN-protected home Wi-Fi LAN streaming.
 
+## Screenshots
+
+### Theater Video Playback & Up Next Queue
+
+![FRAME Local Video Player playing an example video in theater mode](docs/screenshots/demo-playback.png)
+
 ## Features
 
 - **Theater UI & ambient lighting** — dark/light theme, adjustable brightness/contrast/fit, ambient glow, and distraction-free fullscreen.
