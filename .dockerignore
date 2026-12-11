@@ -1,0 +1,14 @@
+.git
+ffmpeg
+tests
+videos
+Videos
+.frame-cache
+.frame-backups
+*.bat
+*.sh
+*.md
+*.txt
+config*.json
+frame-history.json
+frame-favorites.json

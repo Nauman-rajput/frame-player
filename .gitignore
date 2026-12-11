@@ -1,0 +1,16 @@
+node_modules/
+config.json
+config.linux.json
+frame-history.json
+frame-favorites.json
+.frame-cache/
+.frame-backups/
+videos/
+Videos/
+ffmpeg/ffmpeg.exe
+ffmpeg/ffprobe.exe
+ffmpeg/ffplay.exe
+tests/frame-history-*/
+*.tmp
+.DS_Store
+Thumbs.db

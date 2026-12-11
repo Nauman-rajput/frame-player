@@ -1,0 +1,10 @@
+{
+  "videoFolder": "./videos",
+  "toolsFolder": "./ffmpeg",
+  "includeSubfolders": true,
+  "port": 8000,
+  "logRequests": true,
+  "lanAccess": false,
+  "lanPin": "",
+  "maxCompatibleStreams": 2
+}

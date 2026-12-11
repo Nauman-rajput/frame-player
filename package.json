@@ -1,0 +1,28 @@
+{
+  "name": "frame-player",
+  "private": true,
+  "version": "2.3.0",
+  "description": "A minimal, zero-dependency local cinema video player with browser-only mode, FFmpeg transcoding, and PIN-protected LAN streaming.",
+  "license": "MIT",
+  "keywords": [
+    "video-player",
+    "local-video-player",
+    "cinema",
+    "ffmpeg",
+    "lan-streaming",
+    "nodejs",
+    "vanilla-js"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Nauman-rajput/frame-player.git"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
